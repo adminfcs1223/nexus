@@ -1,6 +1,6 @@
 -- Acceptance run for the test environment: real requests to this environment's own service address, with two throwaway keys
 -- (one per company), fictional pallets, and a floor left empty at the end. Two calls, because the keys must exist before the
--- service can see them:   select staging_ops.acceptance_prepare();   then   select staging_ops.acceptance_run('<base url>');
+-- service can see them:   select staging_ops.acceptance_prepare();   then   select staging_ops.acceptance_run('<base url>');   then   select staging_ops.acceptance_closed('<base url>');
 -- The run deactivates the throwaway keys and removes their stored copies. Results are kept in staging_ops.acceptance_runs.
 create or replace function staging_ops.acceptance_prepare() returns jsonb language plpgsql set search_path to 'nexus' as $$
 declare f text := staging_ops._floor(); c record;
@@ -108,11 +108,22 @@ begin
   perform staging_ops._call(p_base, 'POST', '/v1/pallets/release', ks, jsonb_build_object('pallet', s2, 'from', 'RCV-OUT'), run || '-c3');
   select count(*) into used from occupancy o join locations l on l.id = o.location_id where l.warehouse = f;
   res := res || jsonb_build_object('check', 'cleanup: test floor empty again', 'pass', used = 0, 'seen', used);
-  perform staging_ops.revoke_key('acceptance-shipbay'); perform staging_ops.revoke_key('acceptance-souled'); delete from staging_ops.tester_keys;
-  r := staging_ops._call(p_base, 'GET', '/v1/map', kb, null, null);
-  res := res || jsonb_build_object('check', 'a deactivated key is refused', 'pass', (r ->> 'status') = '401', 'seen', r -> 'status');
+  -- the throwaway keys are switched off here; that only takes effect for the service once this run has finished, so the
+  -- refusal of a switched-off key is checked by the separate third call, acceptance_closed(), which also removes the stored copies
+  perform staging_ops.revoke_key('acceptance-shipbay'); perform staging_ops.revoke_key('acceptance-souled');
   select count(*) filter (where not (x ->> 'pass')::boolean) into v_fail from jsonb_array_elements(res) x; n := jsonb_array_length(res);
   insert into staging_ops.acceptance_runs (passed, failed, results) values (n - v_fail, v_fail, res);
   return jsonb_build_object('ok', v_fail = 0, 'checks', n, 'passed', n - v_fail, 'failed', v_fail, 'failures', (select coalesce(jsonb_agg(x), '[]') from jsonb_array_elements(res) x where not (x ->> 'pass')::boolean), 'results', res);
+end $$;
+create or replace function staging_ops.acceptance_closed(p_base text) returns jsonb language plpgsql set search_path to 'nexus' as $$
+declare k record; res jsonb := '[]'; r jsonb;
+begin
+  if exists (select 1 from integrations where source_system like 'acceptance-%' and active) then return jsonb_build_object('ok', false, 'error', 'still_active', 'message', 'run staging_ops.acceptance_run first'); end if;
+  for k in select label, key from staging_ops.tester_keys order by label loop
+    r := staging_ops._call(p_base, 'GET', '/v1/map', k.key, null, null);
+    res := res || jsonb_build_object('check', 'a switched-off key is refused (' || k.label || ')', 'pass', (r ->> 'status') = '401', 'seen', r -> 'status');
+  end loop;
+  delete from staging_ops.tester_keys;
+  return jsonb_build_object('ok', jsonb_array_length(res) > 0 and not exists (select 1 from jsonb_array_elements(res) x where not (x ->> 'pass')::boolean), 'results', res, 'stored_copies_left', (select count(*) from staging_ops.tester_keys));
 end $$;
 revoke all on all functions in schema staging_ops from public;
