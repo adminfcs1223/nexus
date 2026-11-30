@@ -3,7 +3,7 @@
 Status: LIVE. The real floor is open in forward-only mode: it started blank and is filled only by real receiving.
 
 - Endpoint: `https://ankoqruedjujyefhrmtw.supabase.co/functions/v1/nexus` (the key decides the floor). API version `1.2.0`.
-- Floor: `HILLSBOROUGH`. Map version 5, 70 locations (66 pallet, 2 staging, the shared zone `RCV-OUT`, the dock). Checksum `91d76cdefd051ca8d4f4a45c425b98cd404e05b077816eb9b4e14252f872b191`. Shared zone: `STAGE2-ZONE-CONTRACT.md`.
+- Floor: `HILLSBOROUGH`. Map version 6: 62 pallet positions (left 36, right 26), 2 staging, the shared zone `RCV-OUT`, the dock. Checksum `67c3c4b39437dce5c940966da0c83efa28e027fe67632d219f323129a5b48b32`. Retired 2026-11-29 and no longer on the map: `P-14`, `P-15`, `P-29`, `P-30` (listed under `not_drawn`; a placement there is refused). Shared zone: `STAGE2-ZONE-CONTRACT.md`.
 - `occupancy_state: "forward_only"`, `moves_enabled: true`.
 - The test floor `HILLSBOROUGH-TEST` is retired (2026-11-24). Every staging key now answers 401; remove `NEXUS_STAGING_API_KEY` from use.
 - Everything in `neutral/INTEGRATION-HANDOFF.md` (commit `a465b55`) still applies. This page adds the one new rule.
